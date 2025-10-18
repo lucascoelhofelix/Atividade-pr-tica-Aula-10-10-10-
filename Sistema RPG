@@ -1,0 +1,328 @@
+import java;
+
+// ========== INTERFACE ARMA ==========
+interface Arma {
+    String getNome();
+    int getDanoBase();
+    int getCustoMana();
+    void atacar(Personagem atacante, Personagem alvo);
+}
+
+// ========== EFEITOS DE STATUS ==========
+abstract class StatusEffect {
+    protected String nome;
+    protected int duracao;
+    protected int danoPorTurno;
+
+    public StatusEffect(String nome, int duracao, int danoPorTurno) {
+        this.nome = nome;
+        this.duracao = duracao;
+        this.danoPorTurno = danoPorTurno;
+    }
+
+    public abstract void aplicarEfeito(Personagem alvo);
+
+    public void tick(Personagem alvo) {
+        if (duracao > 0) {
+            aplicarEfeito(alvo);
+            duracao--;
+        }
+    }
+
+    public boolean expirou() {
+        return duracao <= 0;
+    }
+
+    public String getNome() {
+        return nome;
+    }
+}
+
+// --- Efeitos concretos ---
+class Sangramento extends StatusEffect {
+    public Sangramento() { super("Sangramento", 3, 5); }
+
+    @Override
+    public void aplicarEfeito(Personagem alvo) {
+        alvo.receberDano(danoPorTurno);
+        System.out.println(alvo.getNome() + " sofre " + danoPorTurno + " de dano por sangramento!");
+    }
+}
+
+class Queimadura extends StatusEffect {
+    public Queimadura() { super("Queimadura", 2, 10); }
+
+    @Override
+    public void aplicarEfeito(Personagem alvo) {
+        alvo.receberDano(danoPorTurno);
+        System.out.println(alvo.getNome() + " sofre " + danoPorTurno + " de dano por queimadura!");
+    }
+}
+
+class Atordoado extends StatusEffect {
+    public Atordoado() { super("Atordoado", 1, 0); }
+
+    @Override
+    public void aplicarEfeito(Personagem alvo) {
+        System.out.println(alvo.getNome() + " está atordoado e perde o turno!");
+    }
+}
+
+// ========== CLASSE BASE PERSONAGEM ==========
+abstract class Personagem {
+    protected String nome;
+    protected int forca, destreza, inteligencia;
+    protected int vida, mana;
+    protected Arma arma;
+    protected List<StatusEffect> efeitos = new ArrayList<>();
+    protected Random random = new Random();
+
+    public Personagem(String nome, int forca, int destreza, int inteligencia, int vida, int mana) {
+        this.nome = nome;
+        this.forca = forca;
+        this.destreza = destreza;
+        this.inteligencia = inteligencia;
+        this.vida = vida;
+        this.mana = mana;
+    }
+
+    public String getNome() { return nome; }
+    public boolean estaVivo() { return vida > 0; }
+
+    public void equiparArma(Arma novaArma) {
+        this.arma = novaArma;
+        System.out.println(nome + " equipou " + novaArma.getNome());
+    }
+
+    public void atacar(Personagem alvo) {
+        if (arma == null) {
+            System.out.println(nome + " não tem arma equipada!");
+            return;
+        }
+        arma.atacar(this, alvo);
+    }
+
+    public void receberDano(int dano) {
+        vida -= dano;
+        if (vida < 0) vida = 0;
+    }
+
+    public void adicionarEfeito(StatusEffect efeito) {
+        efeitos.add(efeito);
+        System.out.println(nome + " está sob efeito de " + efeito.getNome());
+    }
+
+    public void aplicarEfeitos() {
+        Iterator<StatusEffect> it = efeitos.iterator();
+        while (it.hasNext()) {
+            StatusEffect e = it.next();
+            e.tick(this);
+            if (e.expirou()) it.remove();
+        }
+    }
+
+    public void mostrarStatus() {
+        System.out.println(nome + " | Vida: " + vida + " | Mana: " + mana);
+    }
+
+    public boolean temEfeito(String nomeEfeito) {
+        return efeitos.stream().anyMatch(e -> e.getNome().equals(nomeEfeito));
+    }
+
+    public abstract void habilidadePassiva();
+}
+
+// ========== PERSONAGENS ==========
+class Guerreiro extends Personagem {
+    public Guerreiro(String nome) { super(nome, 15, 8, 5, 120, 50); }
+
+    @Override
+    public void receberDano(int dano) {
+        int reduzido = (int) (dano * 0.8); // Pele Dura
+        super.receberDano(reduzido);
+    }
+
+    @Override
+    public void habilidadePassiva() {
+        System.out.println(nome + " usa Pele Dura e reduz o dano em 20%.");
+    }
+}
+
+class Arqueiro extends Personagem {
+    public Arqueiro(String nome) { super(nome, 8, 15, 7, 90, 80); }
+
+    @Override
+    public void receberDano(int dano) {
+        if (random.nextInt(100) < 25) { // 25% esquiva
+            System.out.println(nome + " esquivou do ataque!");
+            return;
+        }
+        super.receberDano(dano);
+    }
+
+    @Override
+    public void habilidadePassiva() {
+        System.out.println(nome + " usa Esquiva (25% chance de evitar ataque).");
+    }
+}
+
+class Mago extends Personagem {
+    public Mago(String nome) { super(nome, 5, 7, 18, 70, 150); }
+
+    @Override
+    public void habilidadePassiva() {
+        mana += 10;
+        System.out.println(nome + " regenera 10 de mana (Regeneração de Mana).");
+    }
+}
+
+class Paladino extends Personagem {
+    public Paladino(String nome) { super(nome, 12, 9, 10, 110, 100); }
+
+    @Override
+    public void habilidadePassiva() {
+        vida += 5;
+        mana += 5;
+        System.out.println(nome + " se fortalece com fé (recupera 5 de vida e 5 de mana).");
+    }
+}
+
+// ========== ARMAS ==========
+class EspadaLonga implements Arma {
+    @Override public String getNome() { return "Espada Longa"; }
+    @Override public int getDanoBase() { return 15; }
+    @Override public int getCustoMana() { return 0; }
+
+    @Override
+    public void atacar(Personagem atacante, Personagem alvo) {
+        if (atacante.forca < 10) {
+            System.out.println("Força insuficiente para usar " + getNome());
+            return;
+        }
+        int dano = getDanoBase();
+        System.out.println(atacante.getNome() + " ataca com " + getNome() + " causando " + dano + " de dano!");
+        alvo.receberDano(dano);
+        if (new Random().nextInt(100) < 30)
+            alvo.adicionarEfeito(new Sangramento());
+    }
+}
+
+class ArcoElfico implements Arma {
+    @Override public String getNome() { return "Arco Élfico"; }
+    @Override public int getDanoBase() { return 12; }
+    @Override public int getCustoMana() { return 15; }
+
+    @Override
+    public void atacar(Personagem atacante, Personagem alvo) {
+        if (atacante.destreza < 8 || atacante.mana < getCustoMana()) {
+            System.out.println("Requisitos não atendidos para usar " + getNome());
+            return;
+        }
+        atacante.mana -= getCustoMana();
+        System.out.println(atacante.getNome() + " dispara uma Chuva de Flechas causando " + getDanoBase() + " de dano!");
+        alvo.receberDano(getDanoBase());
+    }
+}
+
+class CajadoArcano implements Arma {
+    @Override public String getNome() { return "Cajado Arcano"; }
+    @Override public int getDanoBase() { return 8; }
+    @Override public int getCustoMana() { return 25; }
+
+    @Override
+    public void atacar(Personagem atacante, Personagem alvo) {
+        if (atacante.inteligencia < 12 || atacante.mana < getCustoMana()) {
+            System.out.println("Requisitos não atendidos para usar " + getNome());
+            return;
+        }
+        atacante.mana -= getCustoMana();
+        int dano = getDanoBase();
+        System.out.println(atacante.getNome() + " lança Bola de Fogo causando " + dano + " de dano!");
+        alvo.receberDano(dano);
+        alvo.adicionarEfeito(new Queimadura());
+    }
+}
+
+class MachadoGuerra implements Arma {
+    @Override public String getNome() { return "Machado de Guerra"; }
+    @Override public int getDanoBase() { return 18; }
+    @Override public int getCustoMana() { return 5; }
+
+    @Override
+    public void atacar(Personagem atacante, Personagem alvo) {
+        if (atacante.forca < 15 || atacante.mana < getCustoMana()) {
+            System.out.println("Requisitos não atendidos para usar " + getNome());
+            return;
+        }
+        atacante.mana -= getCustoMana();
+        System.out.println(atacante.getNome() + " desfere Golpe Esmagador causando " + getDanoBase() + " de dano!");
+        alvo.receberDano(getDanoBase());
+        if (new Random().nextInt(100) < 25)
+            alvo.adicionarEfeito(new Atordoado());
+    }
+}
+
+class AdagaSombria implements Arma {
+    @Override public String getNome() { return "Adaga Sombria"; }
+    @Override public int getDanoBase() { return 10; }
+    @Override public int getCustoMana() { return 10; }
+
+    @Override
+    public void atacar(Personagem atacante, Personagem alvo) {
+        if (atacante.destreza < 12 || atacante.mana < getCustoMana()) {
+            System.out.println("Requisitos não atendidos para usar " + getNome());
+            return;
+        }
+        atacante.mana -= getCustoMana();
+        boolean desprevenido = new Random().nextBoolean();
+        int dano = desprevenido ? getDanoBase() * 3 : getDanoBase();
+        System.out.println(atacante.getNome() + " realiza Ataque Furtivo com " + getNome() + " causando " + dano + " de dano!");
+        alvo.receberDano(dano);
+    }
+}
+
+// ========== SISTEMA DE BATALHA ==========
+class Batalha {
+    public static void iniciar(Personagem p1, Personagem p2) {
+        System.out.println("=== Início da Batalha: " + p1.getNome() + " VS " + p2.getNome() + " ===");
+
+        int turno = 1;
+        while (p1.estaVivo() && p2.estaVivo()) {
+            System.out.println("\n--- Turno " + turno + " ---");
+
+            if (!p1.temEfeito("Atordoado")) p1.atacar(p2);
+            else System.out.println(p1.getNome() + " está atordoado!");
+            if (!p2.temEfeito("Atordoado")) p2.atacar(p1);
+            else System.out.println(p2.getNome() + " está atordoado!");
+
+            p1.aplicarEfeitos();
+            p2.aplicarEfeitos();
+            p1.habilidadePassiva();
+            p2.habilidadePassiva();
+
+            p1.mostrarStatus();
+            p2.mostrarStatus();
+
+            turno++;
+            if (turno > 30) break; // evitar loop infinito
+        }
+
+        System.out.println("\n=== Fim da Batalha ===");
+        if (p1.estaVivo() && !p2.estaVivo()) System.out.println(p1.getNome() + " venceu!");
+        else if (!p1.estaVivo() && p2.estaVivo()) System.out.println(p2.getNome() + " venceu!");
+        else System.out.println("Empate!");
+    }
+}
+
+// ========== MAIN ==========
+public class Main {
+    public static void main(String[] args) {
+        Guerreiro g = new Guerreiro("Thorin");
+        Mago m = new Mago("Merlin");
+
+        g.equiparArma(new MachadoGuerra());
+        m.equiparArma(new CajadoArcano());
+
+        Batalha.iniciar(g, m);
+    }
+}
